@@ -2,7 +2,7 @@
 
 ## [UNRELEASED]
 
-- Add Go language support to the Model Editor feature. You can now create and edit models-as-data for Go packages, including sources, sinks, summaries, and neutral models.
+- Add Go language support to the Model Editor feature. You can now create and edit models-as-data for Go packages, including sources, sinks, summaries, and neutral models. The implementation includes CodeQL queries for discovering external API usage (application mode) and exported APIs (framework mode).
 
 ## 1.17.7 - 5 December 2025
 
