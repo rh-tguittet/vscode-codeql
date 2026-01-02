@@ -8,6 +8,7 @@ import type { ModelConfig } from "../config";
 export const SUPPORTED_LANGUAGES: QueryLanguage[] = [
   QueryLanguage.Java,
   QueryLanguage.CSharp,
+  QueryLanguage.Go,
   QueryLanguage.Ruby,
   QueryLanguage.Python,
 ];

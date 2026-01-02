@@ -2,6 +2,8 @@
 
 ## [UNRELEASED]
 
+- Add Go language support to the Model Editor feature. You can now create and edit models-as-data for Go packages, including sources, sinks, summaries, and neutral models.
+
 ## 1.17.7 - 5 December 2025
 
 - Rename command "CodeQL: Trim Overlay Base Cache" to "CodeQL: Trim Cache to Overlay-Base" for consistency with "CodeQL: Warm Overlay-Base Cache for [...]" commands. [#4204](https://github.com/github/vscode-codeql/pull/4204)

@@ -4,12 +4,14 @@ import type {
   ModelsAsDataLanguagePredicates,
 } from "./models-as-data";
 import { csharp } from "./csharp";
+import { go } from "./go";
 import { java } from "./java";
 import { python } from "./python";
 import { ruby } from "./ruby";
 
 const languages: Partial<Record<QueryLanguage, ModelsAsDataLanguage>> = {
   [QueryLanguage.CSharp]: csharp,
+  [QueryLanguage.Go]: go,
   [QueryLanguage.Java]: java,
   [QueryLanguage.Python]: python,
   [QueryLanguage.Ruby]: ruby,
