@@ -143,7 +143,7 @@ string getModeledMethodType(Function callable) {
     or
     sinkModel(package, type, _, name, _, _, _, _, _, _) and result = "sink"
     or
-    summaryModel(package, type, _, name, _, _, _, _, _, _) and result = "summary"
+    summaryModel(package, type, _, name, _, _, _, _, _, _, _) and result = "summary"
     or
     neutralModel(package, type, name, _, _, _) and result = "neutral"
   )
