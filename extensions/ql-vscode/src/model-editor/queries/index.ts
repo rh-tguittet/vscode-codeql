@@ -20,23 +20,23 @@ import semmle.go.dataflow.ExternalFlow
 /**
  * Gets the package name for a callable, handling both methods and functions.
  */
-string getPackageName(Function callable) {
+string getPackageName(FuncDef callable) {
   result = callable.getPackage().getPath()
 }
 
 /**
  * Gets the type name for a method's receiver, or empty string for functions.
  */
-string getTypeName(Function callable) {
-  if callable instanceof Method
-  then result = callable.(Method).getReceiverBaseType().getName()
+string getTypeName(FuncDef callable) {
+  if callable instanceof MethodDecl
+  then result = callable.(MethodDecl).getReceiverBaseType().getName()
   else result = ""
 }
 
 /**
  * Gets the modeled method type if it's already modeled, or "none" otherwise.
  */
-string getModeledMethodType(Function callable) {
+string getModeledMethodType(FuncDef callable) {
   exists(string package, string type, string name |
     package = getPackageName(callable) and
     type = getTypeName(callable) and
@@ -67,7 +67,7 @@ string getModeledMethodType(Function callable) {
 /**
  * Gets whether a callable is already modeled.
  */
-boolean isSupported(Function callable) {
+boolean isSupported(FuncDef callable) {
   if getModeledMethodType(callable) != "none" then result = true else result = false
 }
 
@@ -86,18 +86,16 @@ string getClassification(DataFlow::CallNode call) {
 /**
  * Gets the kind of callable - "method" or "function".
  */
-string getKind(Function callable) {
-  if callable instanceof Method then result = "method" else result = "function"
+string getKind(FuncDef callable) {
+  if callable instanceof MethodDecl then result = "method" else result = "function"
 }
 
-from DataFlow::CallNode call, Function callable
+from DataFlow::CallNode call, FuncDef callable
 where
   // The call targets this callable
   callable = call.getACallee() and
   // The callable is defined outside the database (external API)
   not exists(callable.getBody()) and
-  // Not a builtin function
-  not callable instanceof BuiltinFunction and
   // Not in a test file for the classification
   not call.getFile() instanceof TestFile
 select call, getPackageName(callable), getTypeName(callable), callable.getName(),
@@ -119,23 +117,23 @@ import semmle.go.dataflow.ExternalFlow
 /**
  * Gets the package name for a callable.
  */
-string getPackageName(Function callable) {
+string getPackageName(FuncDef callable) {
   result = callable.getPackage().getPath()
 }
 
 /**
  * Gets the type name for a method's receiver, or empty string for functions.
  */
-string getTypeName(Function callable) {
-  if callable instanceof Method
-  then result = callable.(Method).getReceiverBaseType().getName()
+string getTypeName(FuncDef callable) {
+  if callable instanceof MethodDecl
+  then result = callable.(MethodDecl).getReceiverBaseType().getName()
   else result = ""
 }
 
 /**
  * Gets the modeled method type if it's already modeled, or "none" otherwise.
  */
-string getModeledMethodType(Function callable) {
+string getModeledMethodType(FuncDef callable) {
   exists(string package, string type, string name |
     package = getPackageName(callable) and
     type = getTypeName(callable) and
@@ -166,15 +164,15 @@ string getModeledMethodType(Function callable) {
 /**
  * Gets whether a callable is already modeled.
  */
-boolean isSupported(Function callable) {
+boolean isSupported(FuncDef callable) {
   if getModeledMethodType(callable) != "none" then result = true else result = false
 }
 
 /**
  * Gets the kind of callable - "method" or "function".
  */
-string getKind(Function callable) {
-  if callable instanceof Method then result = "method" else result = "function"
+string getKind(FuncDef callable) {
+  if callable instanceof MethodDecl then result = "method" else result = "function"
 }
 
 /**
@@ -185,7 +183,7 @@ predicate isExported(Function callable) {
   callable.getName().regexpMatch("[A-Z].*")
 }
 
-from Function callable
+from FuncDef callable
 where
   // Has a body (defined in the database)
   exists(callable.getBody()) and
