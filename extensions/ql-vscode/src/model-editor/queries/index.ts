@@ -9,9 +9,9 @@ export const fetchExternalApiQueries: Partial<Record<QueryLanguage, Query>> = {
 /**
  * @name External API Usage (Application Mode)
  * @description Finds all usages of external APIs in Go code
- * @kind problem
+ * @kind table
  * @id go/model-editor/external-api-usage-application
- * @tags model-editor
+ * @tags modeleditor endpoints application-mode
  */
 
 import go
@@ -108,9 +108,9 @@ select call, getPackageName(callable), getTypeName(callable), callable.getName()
 /**
  * @name Exported API (Framework Mode)
  * @description Finds all exported functions and methods in Go code
- * @kind problem
+ * @kind table
  * @id go/model-editor/exported-api-framework
- * @tags model-editor
+ * @tags modeleditor endpoints framework-mode
  */
 
 import go
