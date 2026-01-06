@@ -41,7 +41,7 @@ class Endpoint extends Function {
   string getParameterTypes() { result = "" }
 
   /** Holds if this endpoint has a flow summary. */
-  predicate hasSummary() { this instanceof SummarizedCallable }
+  predicate hasSummary() { this = any(SummarizedCallable sc).asFunction() }
 
   /** Holds if this endpoint is a known source. */
   predicate isSource() {
@@ -177,7 +177,7 @@ class Endpoint extends Function {
   string getParameterTypes() { result = "" }
 
   /** Holds if this endpoint has a flow summary. */
-  predicate hasSummary() { this instanceof SummarizedCallable }
+  predicate hasSummary() { this = any(SummarizedCallable sc).asFunction() }
 
   /** Holds if this endpoint is a known source. */
   predicate isSource() {
