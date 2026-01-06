@@ -58,7 +58,7 @@ string getModeledMethodType(Function callable) {
   |
     sourceModel(package, type, _, name, _, _, _, _, _, _) or
     sinkModel(package, type, _, name, _, _, _, _, _, _) or
-    summaryModel(package, type, _, name, _, _, _, _, _, _) or
+    summaryModel(package, type, _, name, _, _, _, _, _, _, _) or
     neutralModel(package, type, name, _, _, _)
   ) and
   result = "none"
@@ -155,7 +155,7 @@ string getModeledMethodType(Function callable) {
   |
     sourceModel(package, type, _, name, _, _, _, _, _, _) or
     sinkModel(package, type, _, name, _, _, _, _, _, _) or
-    summaryModel(package, type, _, name, _, _, _, _, _, _) or
+    summaryModel(package, type, _, name, _, _, _, _, _, _, _) or
     neutralModel(package, type, name, _, _, _)
   ) and
   result = "none"
