@@ -7,193 +7,261 @@ export const fetchExternalApiQueries: Partial<Record<QueryLanguage, Query>> = {
   [QueryLanguage.Go]: {
     applicationModeQuery: `
 /**
- * @name External API Usage (Application Mode)
- * @description Finds all usages of external APIs in Go code
+ * @name Fetch endpoints for use in the model editor (application mode)
+ * @description A list of 3rd party endpoints (methods and functions) used in the codebase. Excludes test and generated code.
  * @kind table
- * @id go/model-editor/external-api-usage-application
+ * @id go/utils/modeleditor/application-mode-endpoints
  * @tags modeleditor endpoints application-mode
  */
 
 import go
 import semmle.go.dataflow.ExternalFlow
+import semmle.go.dataflow.FlowSummary
 
 /**
- * Gets the package name for a callable, handling both methods and functions.
+ * A callable (function or method) that represents an API endpoint.
  */
-string getPackageName(Function callable) {
-  result = callable.getPackage().getPath()
+class Endpoint extends Function {
+  Endpoint() {
+    // Exclude builtin functions
+    not this instanceof BuiltinFunction
+  }
+
+  /** Gets the package name of this endpoint. */
+  string getPackageName() { result = this.getPackage().getPath() }
+
+  /** Gets the type name of this endpoint (for methods) or empty string (for functions). */
+  string getTypeName() {
+    if this instanceof Method
+    then result = this.(Method).getReceiverBaseType().getName()
+    else result = ""
+  }
+
+  /** Gets the parameter types as a string (currently always empty for Go). */
+  string getParameterTypes() { result = "" }
+
+  /** Holds if this endpoint has a flow summary. */
+  predicate hasSummary() { this instanceof SummarizedCallable }
+
+  /** Holds if this endpoint is a known source. */
+  predicate isSource() {
+    exists(string package, string type, string name |
+      package = this.getPackageName() and
+      type = this.getTypeName() and
+      name = this.getName() and
+      sourceModel(package, type, _, name, _, _, _, _, _, _)
+    )
+  }
+
+  /** Holds if this endpoint is a known sink. */
+  predicate isSink() {
+    exists(string package, string type, string name |
+      package = this.getPackageName() and
+      type = this.getTypeName() and
+      name = this.getName() and
+      sinkModel(package, type, _, name, _, _, _, _, _, _)
+    )
+  }
+
+  /** Holds if this endpoint is a known neutral. */
+  predicate isNeutral() {
+    exists(string package, string type, string name |
+      package = this.getPackageName() and
+      type = this.getTypeName() and
+      name = this.getName() and
+      neutralModel(package, type, name, _, _, _)
+    )
+  }
+
+  /**
+   * Holds if this endpoint is supported by existing CodeQL libraries,
+   * that is, it is either a recognized source, sink, neutral, or has a flow summary.
+   */
+  predicate isSupported() {
+    this.hasSummary() or this.isSource() or this.isSink() or this.isNeutral()
+  }
 }
 
 /**
- * Gets the type name for a method's receiver, or empty string for functions.
+ * An endpoint that is called from the codebase but is not defined in the codebase.
  */
-string getTypeName(Function callable) {
-  if callable instanceof Method
-  then result = callable.(Method).getReceiverBaseType().getName()
-  else result = ""
+class ExternalEndpoint extends Endpoint {
+  ExternalEndpoint() {
+    // The endpoint is not defined in the source code (external library)
+    not exists(this.getFuncDecl().getBody())
+  }
 }
 
-/**
- * Gets the modeled method type if it's already modeled, or "none" otherwise.
- */
-string getModeledMethodType(Function callable) {
-  exists(string package, string type, string name |
-    package = getPackageName(callable) and
-    type = getTypeName(callable) and
-    name = callable.getName()
-  |
-    sourceModel(package, type, _, name, _, _, _, _, _, _) and result = "source"
-    or
-    sinkModel(package, type, _, name, _, _, _, _, _, _) and result = "sink"
-    or
-    summaryModel(package, type, _, name, _, _, _, _, _, _, _) and result = "summary"
-    or
-    neutralModel(package, type, name, _, _, _) and result = "neutral"
-  )
+/** Gets a call to the given external endpoint. */
+DataFlow::CallNode getAUsage(ExternalEndpoint endpoint) {
+  result.getACalleeIncludingExternals().asFunction() = endpoint
+}
+
+/** Gets the boolean value indicating if the endpoint is supported. */
+boolean isSupported(ExternalEndpoint endpoint) {
+  if endpoint.isSupported() then result = true else result = false
+}
+
+/** Gets the type of support for the endpoint. */
+string supportedType(ExternalEndpoint endpoint) {
+  endpoint.isSink() and result = "sink"
   or
-  not exists(string package, string type, string name |
-    package = getPackageName(callable) and
-    type = getTypeName(callable) and
-    name = callable.getName()
-  |
-    sourceModel(package, type, _, name, _, _, _, _, _, _) or
-    sinkModel(package, type, _, name, _, _, _, _, _, _) or
-    summaryModel(package, type, _, name, _, _, _, _, _, _, _) or
-    neutralModel(package, type, name, _, _, _)
-  ) and
-  result = "none"
+  endpoint.isSource() and result = "source"
+  or
+  endpoint.hasSummary() and result = "summary"
+  or
+  endpoint.isNeutral() and result = "neutral"
+  or
+  not endpoint.isSupported() and result = ""
 }
 
-/**
- * Gets whether a callable is already modeled.
- */
-boolean isSupported(Function callable) {
-  if getModeledMethodType(callable) != "none" then result = true else result = false
+/** Gets the classification of the usage. */
+string usageClassification(DataFlow::CallNode usage) {
+  usage.getFile() instanceof TestFile and result = "test"
+  or
+  usage.getFile().getAbsolutePath().matches("%/generated/%") and result = "generated"
+  or
+  not usage.getFile() instanceof TestFile and
+  not usage.getFile().getAbsolutePath().matches("%/generated/%") and
+  result = "source"
 }
 
-/**
- * Gets the classification of the call location.
- */
-string getClassification(DataFlow::CallNode call) {
-  if call.getFile() instanceof TestFile
-  then result = "test"
-  else
-    if call.getFile().getAbsolutePath().matches("%/generated/%")
-    then result = "generated"
-    else result = "unknown"
+/** Gets the kind of endpoint. */
+string getKind(ExternalEndpoint endpoint) {
+  if endpoint instanceof Method then result = "method" else result = "function"
 }
 
-/**
- * Gets the kind of callable - "method" or "function".
- */
-string getKind(Function callable) {
-  if callable instanceof Method then result = "method" else result = "function"
-}
-
-from DataFlow::CallNode call, Function callable
+from ExternalEndpoint endpoint, DataFlow::CallNode usage, boolean supported, string type, string classification
 where
-  // The call targets this callable
-  callable = call.getACalleeIncludingExternals().asFunction() and
-  // The callable is defined outside the database (external API)
-  not exists(callable.getFuncDecl().getBody()) and
-  // Not in a test file for the classification
-  not call.getFile() instanceof TestFile
-select call, getPackageName(callable), getTypeName(callable), callable.getName(),
-  "" as methodParameters, isSupported(callable), getPackageName(callable) as libraryName,
-  "" as libraryVersion, getModeledMethodType(callable), getClassification(call), getKind(callable)
+  usage = getAUsage(endpoint) and
+  supported = isSupported(endpoint) and
+  type = supportedType(endpoint) and
+  classification = usageClassification(usage)
+select usage, endpoint.getPackageName(), endpoint.getTypeName(), endpoint.getName(),
+  endpoint.getParameterTypes(), supported, endpoint.getPackageName(), "", type, classification,
+  getKind(endpoint)
     `,
     frameworkModeQuery: `
 /**
- * @name Exported API (Framework Mode)
- * @description Finds all exported functions and methods in Go code
+ * @name Fetch endpoints for use in the model editor (framework mode)
+ * @description A list of endpoints accessible (methods and functions) for consumers of the library. Excludes test and generated code.
  * @kind table
- * @id go/model-editor/exported-api-framework
+ * @id go/utils/modeleditor/framework-mode-endpoints
  * @tags modeleditor endpoints framework-mode
  */
 
 import go
 import semmle.go.dataflow.ExternalFlow
+import semmle.go.dataflow.FlowSummary
 
 /**
- * Gets the package name for a callable.
+ * A callable (function or method) that represents an API endpoint.
  */
-string getPackageName(Function callable) {
-  result = callable.getPackage().getPath()
+class Endpoint extends Function {
+  Endpoint() {
+    // Exclude builtin functions
+    not this instanceof BuiltinFunction
+  }
+
+  /** Gets the package name of this endpoint. */
+  string getPackageName() { result = this.getPackage().getPath() }
+
+  /** Gets the type name of this endpoint (for methods) or empty string (for functions). */
+  string getTypeName() {
+    if this instanceof Method
+    then result = this.(Method).getReceiverBaseType().getName()
+    else result = ""
+  }
+
+  /** Gets the parameter types as a string (currently always empty for Go). */
+  string getParameterTypes() { result = "" }
+
+  /** Holds if this endpoint has a flow summary. */
+  predicate hasSummary() { this instanceof SummarizedCallable }
+
+  /** Holds if this endpoint is a known source. */
+  predicate isSource() {
+    exists(string package, string type, string name |
+      package = this.getPackageName() and
+      type = this.getTypeName() and
+      name = this.getName() and
+      sourceModel(package, type, _, name, _, _, _, _, _, _)
+    )
+  }
+
+  /** Holds if this endpoint is a known sink. */
+  predicate isSink() {
+    exists(string package, string type, string name |
+      package = this.getPackageName() and
+      type = this.getTypeName() and
+      name = this.getName() and
+      sinkModel(package, type, _, name, _, _, _, _, _, _)
+    )
+  }
+
+  /** Holds if this endpoint is a known neutral. */
+  predicate isNeutral() {
+    exists(string package, string type, string name |
+      package = this.getPackageName() and
+      type = this.getTypeName() and
+      name = this.getName() and
+      neutralModel(package, type, name, _, _, _)
+    )
+  }
+
+  /**
+   * Holds if this endpoint is supported by existing CodeQL libraries,
+   * that is, it is either a recognized source, sink, neutral, or has a flow summary.
+   */
+  predicate isSupported() {
+    this.hasSummary() or this.isSource() or this.isSink() or this.isNeutral()
+  }
 }
 
 /**
- * Gets the type name for a method's receiver, or empty string for functions.
+ * An endpoint that is defined in source code and is exported (public).
  */
-string getTypeName(Function callable) {
-  if callable instanceof Method
-  then result = callable.(Method).getReceiverBaseType().getName()
-  else result = ""
+class PublicEndpointFromSource extends Endpoint {
+  PublicEndpointFromSource() {
+    // Has a body (defined in source code)
+    exists(this.getFuncDecl().getBody()) and
+    // Is exported (name starts with capital letter)
+    this.getName().regexpMatch("[A-Z].*") and
+    // Not in a test file
+    not this.getFuncDecl().getFile() instanceof TestFile
+  }
 }
 
-/**
- * Gets the modeled method type if it's already modeled, or "none" otherwise.
- */
-string getModeledMethodType(Function callable) {
-  exists(string package, string type, string name |
-    package = getPackageName(callable) and
-    type = getTypeName(callable) and
-    name = callable.getName()
-  |
-    sourceModel(package, type, _, name, _, _, _, _, _, _) and result = "source"
-    or
-    sinkModel(package, type, _, name, _, _, _, _, _, _) and result = "sink"
-    or
-    summaryModel(package, type, _, name, _, _, _, _, _, _, _) and result = "summary"
-    or
-    neutralModel(package, type, name, _, _, _) and result = "neutral"
-  )
+/** Gets the boolean value indicating if the endpoint is supported. */
+boolean isSupported(PublicEndpointFromSource endpoint) {
+  if endpoint.isSupported() then result = true else result = false
+}
+
+/** Gets the type of support for the endpoint. */
+string supportedType(PublicEndpointFromSource endpoint) {
+  endpoint.isSink() and result = "sink"
   or
-  not exists(string package, string type, string name |
-    package = getPackageName(callable) and
-    type = getTypeName(callable) and
-    name = callable.getName()
-  |
-    sourceModel(package, type, _, name, _, _, _, _, _, _) or
-    sinkModel(package, type, _, name, _, _, _, _, _, _) or
-    summaryModel(package, type, _, name, _, _, _, _, _, _, _) or
-    neutralModel(package, type, name, _, _, _)
-  ) and
-  result = "none"
+  endpoint.isSource() and result = "source"
+  or
+  endpoint.hasSummary() and result = "summary"
+  or
+  endpoint.isNeutral() and result = "neutral"
+  or
+  not endpoint.isSupported() and result = ""
 }
 
-/**
- * Gets whether a callable is already modeled.
- */
-boolean isSupported(Function callable) {
-  if getModeledMethodType(callable) != "none" then result = true else result = false
+/** Gets the kind of endpoint. */
+string getKind(PublicEndpointFromSource endpoint) {
+  if endpoint instanceof Method then result = "method" else result = "function"
 }
 
-/**
- * Gets the kind of callable - "method" or "function".
- */
-string getKind(Function callable) {
-  if callable instanceof Method then result = "method" else result = "function"
-}
-
-/**
- * Holds if the function is exported (public).
- * In Go, a name is exported if it begins with a capital letter.
- */
-predicate isExported(Function callable) {
-  callable.getName().regexpMatch("[A-Z].*")
-}
-
-from Function callable
+from PublicEndpointFromSource endpoint, boolean supported, string type
 where
-  // Has a body (defined in the database)
-  exists(callable.getFuncDecl().getBody()) and
-  // Is exported (public API)
-  isExported(callable) and
-  // Not in a test file
-  not callable.getFuncDecl().getFile() instanceof TestFile
-select callable, getPackageName(callable), getTypeName(callable), callable.getName(),
-  "" as methodParameters, isSupported(callable), getPackageName(callable) as libraryName,
-  getModeledMethodType(callable), getKind(callable)
+  supported = isSupported(endpoint) and
+  type = supportedType(endpoint)
+select endpoint, endpoint.getPackageName(), endpoint.getTypeName(), endpoint.getName(),
+  endpoint.getParameterTypes(), supported,
+  endpoint.getFuncDecl().getFile().getBaseName(), type, getKind(endpoint)
     `,
     dependencies: {},
   },
